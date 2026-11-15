@@ -2,15 +2,20 @@
 
 把外部平台的视频「摄取」进来，转成本地可用的文件。
 
-> 目前只实现了**抖音分享视频下载**。收藏夹下载、结构化分析、其他平台等能力后续再补充。
+> 目前支持**抖音**和 **B站**分享视频下载。收藏夹下载、结构化分析、快手等其他平台后续再补充。
 
 ## 这个 skill 能做什么
 
-**目前唯一功能：下载抖音视频（无水印 + 带声音）。**
+**下载抖音 / B站视频（无水印 + 带声音）。**
 
-你只要把抖音 App 里「复制链接」得到的那段文字贴过来，它就能自动下载出 1080P 无水印、带声音的 mp4 文件。
+你只要把 App 里「复制链接」得到的那段文字贴过来，脚本会自动识别平台、下载出带声音的 mp4 文件。
 
-> 后续会扩展：抖音收藏夹下载、下载视频的结构化分析归类（文案/对白/画面/人物关系等）、以及 B 站等其他平台。
+| 平台 | 支持的输入 | 取流方式 |
+|---|---|---|
+| 抖音 | `v.douyin.com` 短链 / 整段分享文本 | 无头浏览器抓音视频两路流 |
+| B站 | `b23.tv` 短链 / BV 号 / 视频页 URL | 纯 HTTP 调官方 API |
+
+> 后续会扩展：抖音收藏夹下载、下载视频的结构化分析归类（文案/对白/画面/人物关系等）、以及快手等其他平台。
 
 ## 用户怎么用
 
@@ -21,13 +26,15 @@
 pip install playwright imageio-ffmpeg requests
 python -m playwright install chromium
 
-# 2. 下载视频
+# 2. 下载视频（抖音 / B站 通用，脚本自动识别平台）
 python scripts/ingest.py "复制打开抖音，看看... https://v.douyin.com/xxxx/ ..."
+python scripts/ingest.py "BV17x411w7KC"              # B站 BV 号
+python scripts/ingest.py "https://b23.tv/xxxx"       # B站短链
 ```
 
-第 2 步贴进去的，可以是你从抖音 App「复制链接」得到的**整段分享文本**（含口令尾巴也没关系），也可以直接是那个 `https://v.douyin.com/...` 短链。脚本会自动识别。
+第 2 步贴进去的，可以是 App「复制链接」得到的**整段分享文本**（含口令尾巴也没关系），也可以是短链、BV 号或视频页 URL。脚本会自动识别平台。
 
-下载好的视频输出到 `downloads/` 目录。
+下载好的视频输出到 `downloads/<入库日期>/` 目录（按日期分目录，如 `downloads/2026-11-15/`）。
 
 ### 方式二：作为 skill 装进 AI 工具（推荐）
 
@@ -63,14 +70,17 @@ video-ingest/
 ├── SKILL.md          # skill 定义（供 AI 工具加载）
 ├── README.md         # 本文件
 ├── scripts/
-│   └── ingest.py     # 核心脚本
-└── downloads/        # 下载产物（不提交）
+│   ├── ingest.py     # 入口（平台分派 + 下载 + 合并）
+│   ├── douyin.py     # 抖音 resolver
+│   └── bilibili.py   # B站 resolver
+└── downloads/        # 下载产物，按日期分子目录（不提交）
 ```
 
 ## 技术要点（排错）
 
-1. 抖音 web 端把音视频分成两个独立流（URL 末尾 `/media-vide` / `/media-audi`），脚本会两路都抓下来再合并，所以下载的视频带声音。
-2. 无需登录态即可下载大部分视频；只有部分需登录的视频才要加 `--cookie`。
+1. **平台识别**：入口按域名/特征判断平台 —— 抖音认 `v.douyin.com`，B站认 `b23.tv` / `bilibili.com` / `BV 号` / `av 号`，分派到对应 resolver。
+2. **抖音音视频分离**：web 端把音视频分成两个独立流（URL 末尾 `/media-vide` / `/media-audi`），脚本两路都抓下来再合并，所以带声音。免登录（自动算 a_bogus），只有部分需登录视频才要 `--cookie`。
+3. **B站 DASH 流**：`playurl` API 的 `fnval=16` 返回 DASH 流（视频 `.m4s` + 音频 `.m4s` 分离），下载时必须带 `Referer: https://www.bilibili.com/`，否则 403；合并用 `-c copy` 流复制即可（不转码）。
 
 ## 许可
 
