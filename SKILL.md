@@ -25,6 +25,16 @@ description: 跨平台视频采集与下载工作流。当用户需要下载抖�
 
 ---
 
+## 项目位置
+
+本项目位于 `$WB_SPACE/video-ingest`（本机即 `E:\workbuddy_space\video-ingest`）。命令都在该项目目录下跑：
+
+```bash
+cd "$WB_SPACE/video-ingest" && python scripts/ingest.py "抖音/B站分享文本、短链或 BV 号"
+```
+
+产物落 `downloads/<入库日期>/`。**凡是「下载视频」的请求，直接走这里，不要临时另写 curl / playwright 抓流**（重复造轮子，且容易掉音轨）。
+
 ## 使用方式
 
 ### 下载视频（抖音 / B站 通用，入口自动识别平台）
