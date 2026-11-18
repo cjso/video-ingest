@@ -59,12 +59,16 @@ def classify_stream(url: str, content_type: str) -> str:
 
 
 def resolve(raw: str, cookie: str = None, headed: bool = False) -> dict:
-    """解析抖音分享链接，返回 {video_url, audio_url, title, ext}。"""
-    short = extract_short_url(raw)
-    print(f"[douyin] 短链：{short}")
-
-    final_url = resolve_final_url(short)
-    print(f"[douyin] 重定向后：{final_url}")
+    """解析抖音分享短链或视频页直链，返回 {video_url, audio_url, title, ext}。"""
+    direct = re.search(r"https?://(?:www\.)?douyin\.com/video/(\d+)", raw)
+    if direct:
+        final_url = f"https://www.douyin.com/video/{direct.group(1)}"
+        print(f"[douyin] 视频页直链：{final_url}")
+    else:
+        short = extract_short_url(raw)
+        print(f"[douyin] 短链：{short}")
+        final_url = resolve_final_url(short)
+        print(f"[douyin] 重定向后：{final_url}")
     aweme_id = get_aweme_id(final_url)
     print(f"[douyin] 视频 ID：{aweme_id}")
 

@@ -6,11 +6,11 @@ video-ingest —— 跨平台视频采集工作流（入口）
 再统一执行「下载 + ffmpeg 合并」，输出到 downloads/。
 
 已支持平台：
-  - 抖音（douyin）  ：v.douyin.com 短链，无头浏览器抓音视频两路流
+  - 抖音（douyin）  ：v.douyin.com 短链 / 整段分享文本 / douyin.com/video/<id> 视频页直链
   - B站（bilibili） ：b23.tv 短链 / BV 号 / 视频页 URL，纯 HTTP 调官方 API
 
 用法：
-    python ingest.py "手机分享文本或链接" [--cookie "..."] [--headed]
+    python ingest.py "手机分享文本或链接" [--cookie "..."] [--headed] [--date YYYY-MM-DD]
 """
 import os
 import re
@@ -47,7 +47,10 @@ def detect_platform(raw: str) -> str:
         return "douyin"
     if re.search(r"b23\.tv|bilibili\.com|\bBV[0-9A-Za-z]{10}\b|\bav\d+\b", raw, re.IGNORECASE):
         return "bilibili"
-    raise ValueError("识别不出平台。目前支持：抖音（v.douyin.com 短链）、B站（b23.tv / BV 号 / 视频页 URL）")
+    raise ValueError(
+        "识别不出平台。目前支持：抖音（v.douyin.com 短链 / douyin.com/video/<id> 直链）、"
+        "B站（b23.tv / BV 号 / 视频页 URL）"
+    )
 
 
 def download(url: str, path: str, referer: str = "https://www.douyin.com/"):
@@ -84,6 +87,7 @@ def main():
     cookie = None
     headed = False
     raw = None
+    save_date = None
 
     i = 0
     while i < len(args):
@@ -94,12 +98,15 @@ def main():
         elif a == "--headed":
             headed = True
             i += 1
+        elif a == "--date":
+            save_date = args[i + 1]
+            i += 2
         else:
             raw = a
             i += 1
 
     if not raw:
-        print("用法：python ingest.py \"<手机分享短链或整段文本>\" [--cookie \"...\"] [--headed]")
+        print("用法：python ingest.py \"<分享文本或链接>\" [--cookie \"...\"] [--headed] [--date YYYY-MM-DD]")
         sys.exit(1)
 
     platform = detect_platform(raw)
@@ -114,8 +121,9 @@ def main():
         info = bilibili.resolve(raw, cookie=cookie, headed=headed)
         referer = "https://www.bilibili.com/"
 
-    # 按入库日期分目录（2026-11-15 用户要求：堆在一起不好找）
-    save_dir = os.path.join(SAVE_DIR, date.today().strftime("%Y-%m-%d"))
+    # 按入库日期分目录，避免所有产物堆在一起
+    # --date 供批量下载 / 断点续跑对齐目录，不传就用当天。
+    save_dir = os.path.join(SAVE_DIR, save_date or date.today().strftime("%Y-%m-%d"))
     os.makedirs(save_dir, exist_ok=True)
     video_url = info["video_url"]
     audio_url = info.get("audio_url")

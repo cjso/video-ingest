@@ -1,6 +1,9 @@
 # 下载产物
 downloads/
 
+# 临时产物（探查脚本、联系表、转写音频、结果 JSON）
+drafts/
+
 # Python
 __pycache__/
 *.pyc
