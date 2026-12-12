@@ -30,7 +30,8 @@ from datetime import date
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 INGEST = os.path.join(ROOT, "scripts", "ingest.py")
-DOWNLOADS = os.path.join(ROOT, "downloads")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import paths
 
 MIN_DELAY = 4.0
 MAX_DELAY = 9.0
@@ -77,16 +78,16 @@ def main():
         print("没给任何视频 ID。用法见文件头注释。", file=sys.stderr)
         sys.exit(1)
 
-    save_dir = os.path.join(DOWNLOADS, args.date)
+    save_dir = paths.day_dir(args.date)
     os.makedirs(save_dir, exist_ok=True)
     print(f"[batch] 目标 {len(ids)} 条 → {save_dir}｜串行、间隔 {MIN_DELAY:.0f}–{MAX_DELAY:.0f}s、失败即停")
 
     results = []
     for i, vid in enumerate(ids, 1):
-        target = os.path.join(save_dir, vid + ".mp4")
-        if os.path.exists(target):
-            print(f"[{i}/{len(ids)}] {vid} 已存在，跳过", flush=True)
-            results.append({"id": vid, "status": "skipped"})
+        hit = paths.find_by_id(save_dir, vid)
+        if hit:
+            print(f"[{i}/{len(ids)}] {vid} 已存在，跳过 → {os.path.basename(hit)}", flush=True)
+            results.append({"id": vid, "status": "skipped", "file": os.path.basename(hit)})
             continue
 
         print(f"[{i}/{len(ids)}] 下载 {vid}", flush=True)
@@ -98,12 +99,14 @@ def main():
                 encoding="utf-8", errors="replace",
             )
             print((r.stdout or "")[-500:], flush=True)
-            ok = r.returncode == 0 and os.path.exists(target)
+            target = paths.find_by_id(save_dir, vid)
+            ok = r.returncode == 0 and bool(target)
             if not ok:
                 print("❌ 失败，停止整批（不重试）。stderr:", (r.stderr or "")[-400:], flush=True)
                 results.append({"id": vid, "status": "failed"})
                 break
-            results.append({"id": vid, "status": "ok", "size": os.path.getsize(target)})
+            results.append({"id": vid, "status": "ok", "file": os.path.basename(target),
+                            "size": os.path.getsize(target)})
         except Exception as e:
             print("❌ 异常，停止整批:", e, flush=True)
             results.append({"id": vid, "status": "error"})

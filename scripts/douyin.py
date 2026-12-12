@@ -76,6 +76,7 @@ def resolve(raw: str, cookie: str = None, headed: bool = False) -> dict:
 
     video_url = None
     audio_url = None
+    meta = {}
     print("[douyin] 打开无头浏览器监听音视频流…")
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=not headed)
@@ -101,6 +102,17 @@ def resolve(raw: str, cookie: str = None, headed: bool = False) -> dict:
                 audio_url = resp.url
                 print(f"      捕获音频流：{resp.url[:90]}...")
 
+            # 顺手取作者与文案（仅用于文件名，取不到不影响下载）
+            if not meta and "aweme" in resp.url and "json" in resp.headers.get("content-type", ""):
+                try:
+                    d = resp.json()
+                    node = d.get("aweme_detail") or (d.get("aweme_list") or [None])[0]
+                    if isinstance(node, dict) and str(node.get("aweme_id")) == str(aweme_id):
+                        meta["desc"] = node.get("desc") or ""
+                        meta["author"] = ((node.get("author") or {}).get("nickname") or "")
+                except Exception:
+                    pass
+
         page.on("response", on_response)
 
         try:
@@ -108,6 +120,16 @@ def resolve(raw: str, cookie: str = None, headed: bool = False) -> dict:
             page.wait_for_timeout(9000)
         except Exception as e:
             print(f"      页面加载异常：{e}")
+
+        if not meta:
+            # 兜底：页面标题一般是「文案 - 抖音」
+            try:
+                t = page.title() or ""
+                t = re.sub(r"\s*[-–]\s*抖音\s*$", "", t).strip()
+                if t:
+                    meta["desc"] = t
+            except Exception:
+                pass
 
         browser.close()
 
@@ -120,7 +142,10 @@ def resolve(raw: str, cookie: str = None, headed: bool = False) -> dict:
     return {
         "video_url": video_url,
         "audio_url": audio_url,
-        "title": aweme_id,          # 抖音没额外取标题，用 aweme_id 当标识
+        "id": aweme_id,
+        "title": aweme_id,          # 旧字段，保留兼容
+        "author": meta.get("author", ""),
+        "desc": meta.get("desc", ""),
         "ext": "mp4",
     }
 

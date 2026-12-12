@@ -112,7 +112,10 @@ def resolve(raw: str, cookie: str = None, headed: bool = False) -> dict:
     return {
         "video_url": video_url,
         "audio_url": audio_url,
+        "id": bvid,
         "title": safe_title,
+        "author": ((data.get("owner") or {}).get("name") or ""),
+        "desc": title,          # B站标题本身就是最好的文案摘要
         "ext": "mp4",
     }
 

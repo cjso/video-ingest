@@ -53,6 +53,35 @@ cd "$WB_SPACE/video-ingest" && python scripts/ingest.py "$SEED_VIDEO"
 
 **硬约束：凡是「下载视频」「列某个作者的作品」「批量采集」的请求，直接走这里的脚本，不要临时另写 curl / playwright 抓流或探查脚本。** 重复造轮子容易掉音轨、漏作品，还会把一次性脚本散得到处都是。缺能力就在本项目里补模块，别在别处开新摊子。
 
+## 产物落点：默认本地，可选公共空间
+
+由环境变量 `VIDEO_SHARE_ROOT` 决定，**不设时行为与老版本完全一致**，代码里没有任何写死的本机路径：
+
+| `VIDEO_SHARE_ROOT` | 落点 | 适用 |
+|---|---|---|
+| 没设（默认） | `<项目>/downloads/<日期>/` | 单人自用 |
+| 设了 | `<VIDEO_SHARE_ROOT>/<日期>/` | 多人 / 多智能体共用的素材池 |
+
+文件名两种模式统一规范化，自解释：
+
+```
+<PLATFORM>_<作者>_<文案摘要>_<ID后10位>.mp4
+DOUYIN_<作者占位>_<文案摘要占位>_<ID占位>.mp4
+BILIBILI_<作者占位>_<文案摘要占位>_<ID占位>.mp4
+```
+
+规则：去 `#话题`、去链接、花体字母 NFKC 归一到普通字母、去 emoji 与文件名非法字符、文案截 20 字、作者截 16 字。取不到作者/文案时退化为 `<平台>_<ID后10位>.mp4`，不影响下载。
+
+幂等按「ID 后 10 位」匹配文件名（`paths.find_by_id`），所以同名重跑会跳过，`--force` 可强制重下；老命名的 `<id>.mp4` 也认。
+
+设环境变量（Windows 用户级，一次即可）：
+
+```powershell
+[Environment]::SetEnvironmentVariable("VIDEO_SHARE_ROOT","D:\your\share","User")
+```
+
+公共空间是给人和其他智能体直接读的，所以**别把临时中间产物往里放**——中间物照旧落 `drafts/`。
+
 ## 使用方式
 
 ### 1. 单条下载（平台自动识别）
@@ -64,11 +93,11 @@ python scripts/ingest.py "$SEED_VIDEO"
 python scripts/ingest.py "$BILI_VIDEO"
 ```
 
-脚本完成：识别平台 → 分派 resolver 解析音视频流 → 下载 → ffmpeg 合并 → 输出无水印带声音 mp4 到 `downloads/<入库日期>/<视频ID>.mp4`。
+脚本完成：识别平台 → 分派 resolver 解析音视频流 → 下载 → ffmpeg 合并 → 输出无水印带声音 mp4 到落点目录（`downloads/<入库日期>/` 或 `$VIDEO_SHARE_ROOT/<入库日期>/`），文件名按上方命名规范生成。
 
 平台识别：抖音认 `v.douyin.com` / `douyin.com`；B站认 `b23.tv` / `bilibili.com` / `BV 号` / `av 号`。
 
-可选参数：`--cookie "<Cookie>"`（需登录的视频）、`--headed`（调试）、`--date "$INGEST_DATE"`（指定入库日期，断点续跑用）。
+可选参数：`--cookie "<Cookie>"`（需登录的视频）、`--headed`（调试）、`--date "$INGEST_DATE"`（指定入库日期，断点续跑用）、`--force`（同 ID 已存在时强制重下）。
 
 ### 2. 按作者批量采集（三步，抖音）
 

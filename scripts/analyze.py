@@ -25,7 +25,8 @@ from datetime import date
 from imageio_ffmpeg import get_ffmpeg_exe
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-DOWNLOADS = os.path.join(ROOT, "downloads")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import paths
 FF = get_ffmpeg_exe()
 
 
@@ -38,30 +39,33 @@ def main():
     ap.add_argument("--out", default=os.path.join(ROOT, "drafts", "analysis"), help="产物根目录")
     args = ap.parse_args()
 
-    src_dir = os.path.join(DOWNLOADS, args.date)
+    src_dir = os.path.join(paths.root(), args.date)
     if not os.path.isdir(src_dir):
         print("目录不存在：", src_dir, file=sys.stderr)
         return
 
     if args.ids:
-        ids = [x.strip() for x in args.ids.split(",") if x.strip()]
+        pairs = []
+        for vid in [x.strip() for x in args.ids.split(",") if x.strip()]:
+            p = paths.find_by_id(src_dir, vid)
+            if p:
+                pairs.append((os.path.splitext(os.path.basename(p))[0], p))
+            else:
+                print("  缺文件，跳过:", vid)
     else:
-        ids = sorted(x[:-4] for x in os.listdir(src_dir) if x.lower().endswith(".mp4"))
+        pairs = [(os.path.splitext(n)[0], os.path.join(src_dir, n))
+                 for n in sorted(os.listdir(src_dir)) if n.lower().endswith(".mp4")]
 
     os.makedirs(args.out, exist_ok=True)
-    print(f"[analyze] {len(ids)} 条视频｜每 {args.step}s 取 1 帧、拼版 {args.tile}｜输出 {args.out}")
+    print(f"[analyze] {len(pairs)} 条视频｜每 {args.step}s 取 1 帧、拼版 {args.tile}｜输出 {args.out}")
 
-    for vid in ids:
-        src = os.path.join(src_dir, vid + ".mp4")
-        if not os.path.exists(src):
-            print("  缺文件，跳过:", vid)
-            continue
-        d = os.path.join(args.out, vid)
+    for label, src in pairs:
+        d = os.path.join(args.out, label)
         os.makedirs(d, exist_ok=True)
         contact = os.path.join(d, "contact_%02d.jpg")
         wav = os.path.join(d, "audio.wav")
         if os.path.exists(wav):
-            print(f"  {vid} 已处理，跳过")
+            print(f"  {label} 已处理，跳过")
             continue
 
         subprocess.run(
@@ -76,7 +80,7 @@ def main():
         )
         shots = len([x for x in os.listdir(d) if x.startswith("contact_")])
         size = os.path.getsize(wav) / 1024 / 1024 if os.path.exists(wav) else 0
-        print(f"  {vid}: 联系表 {shots} 张, 音频 {size:.1f} MB")
+        print(f"  {label}: 联系表 {shots} 张, 音频 {size:.1f} MB")
     print("[analyze] 完成。产物目录:", args.out)
 
 
