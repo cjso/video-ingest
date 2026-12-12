@@ -51,6 +51,20 @@ cd "$WB_SPACE/video-ingest" && python scripts/ingest.py "$SEED_VIDEO"
 
 产物落 `downloads/<入库日期>/`，临时清单与分析素材落 `drafts/`（两者都不进版本管理）。
 
+### ⚠️ 解释器：直接用 `python` 就行，不要自己判断该用哪个
+
+`ingest.py` 入口有**运行时自检**（`_ensure_runtime`）：当前解释器缺 `playwright` / `imageio-ffmpeg` 时，
+会自动扫描候选解释器（`VIDEO_INGEST_PYTHON` → `~/.workbuddy/binaries/python/envs/*` → 系统 venv/conda），
+找到能用的那个就**自己重新执行一次**，参数原样透传。
+
+所以：
+
+- ✅ **照常写 `python scripts/ingest.py`**，它会自己切到对的环境（会打一行 `[runtime] 当前 python 缺依赖，改用：…`）
+- ❌ **不要**因为撞到 `ModuleNotFoundError: playwright` 就去 `pip install` —— 那会装到错的环境里，
+  既解决不了问题、又污染环境，还白等几分钟。**这个坑已经踩过两次，别再踩第三次。**
+- ❌ 也**不要**手工去猜/去 `ls` 找解释器路径，脚本自己会找。
+- 真的全都不行时，脚本会明确报「没找到装了依赖的 python」并列出试过哪些 —— 那时才需要处理。
+
 **硬约束：凡是「下载视频」「列某个作者的作品」「批量采集」的请求，直接走这里的脚本，不要临时另写 curl / playwright 抓流或探查脚本。** 重复造轮子容易掉音轨、漏作品，还会把一次性脚本散得到处都是。缺能力就在本项目里补模块，别在别处开新摊子。
 
 ## 产物落点：默认本地，可选公共空间

@@ -19,6 +19,68 @@ import sys
 import subprocess
 from datetime import date
 
+
+def _ensure_runtime():
+    """解释器自检：依赖装在哪个 python，就用哪个 python 跑本脚本。
+
+    背景：WorkBuddy 默认 `python`（binaries/python/versions/x.y）通常**没有**装
+    playwright / imageio-ffmpeg，依赖往往在 `binaries/python/envs/default` 里。
+    没有这段自检的话，每次都会先撞 ModuleNotFoundError，然后被误当成"缺依赖"去
+    pip install —— 装到错的环境里，既没解决问题又污染环境。
+
+    做法：先在本解释器试 import，缺了就按候选列表找一个能 import 的，用它重新
+    执行本脚本（参数原样透传），退出码透传。都用不了才报错并提示装依赖。
+    """
+    if os.environ.get("VIDEO_INGEST_REEXEC") == "1":
+        return  # 已经是重入的那一次，别再跳，避免死循环
+    try:
+        import playwright  # noqa: F401
+        import imageio_ffmpeg  # noqa: F401
+        return  # 当前解释器就够用
+    except ImportError:
+        pass
+
+    from glob import glob
+    home = os.path.expanduser("~")
+    cands = []
+    # ① 显式指定优先
+    for env in ("VIDEO_INGEST_PYTHON", "WB_PYTHON"):
+        if os.environ.get(env):
+            cands.append(os.environ[env])
+    # ② WorkBuddy 自带 python 的 default 环境（最常见落点）
+    cands += sorted(glob(os.path.join(home, ".workbuddy", "binaries", "python", "envs", "*", "Scripts", "python.exe")))
+    cands += sorted(glob(os.path.join(home, ".workbuddy", "binaries", "python", "envs", "*", "bin", "python")))
+    # ③ 系统里其它装了 playwright 的 python（venv / conda）
+    for root in ("%LOCALAPPDATA%\\Programs\\Python", "%USERPROFILE%\\anaconda3", "%USERPROFILE%\\miniconda3"):
+        cands += sorted(glob(os.path.expandvars(os.path.join(root, "*", "python.exe"))))
+
+    seen, tried = set(), []
+    for exe in cands:
+        key = os.path.normcase(os.path.abspath(exe))
+        if key in seen or not os.path.isfile(exe):
+            continue
+        seen.add(key)
+        probe = subprocess.run(
+            [exe, "-c", "import playwright, imageio_ffmpeg"],
+            capture_output=True,
+        )
+        if probe.returncode == 0:
+            print(f"[runtime] 当前 python 缺依赖，改用：{exe}", flush=True)
+            env = dict(os.environ, VIDEO_INGEST_REEXEC="1")
+            sys.exit(subprocess.run([exe, os.path.abspath(__file__)] + sys.argv[1:], env=env).returncode)
+        tried.append(exe)
+
+    sys.stderr.write(
+        "❌ 没找到装了 playwright + imageio-ffmpeg 的 python。\n"
+        "   已试过：\n" + "".join(f"     - {t}\n" for t in tried) +
+        "   解决：给能用的解释器装依赖，或用环境变量 VIDEO_INGEST_PYTHON 指定解释器路径。\n"
+        "   ⚠️ 别在当前 python 上直接 pip install —— 那不是这个项目用的环境。\n"
+    )
+    sys.exit(2)
+
+
+_ensure_runtime()
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths
 
